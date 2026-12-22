@@ -65,7 +65,8 @@ window.CBTEmail = {
       status_kelulusan: resultData.statusKelulusan,
       waktu_selesai: resultData.waktuSelesaiFormatted,
       durasi_pengerjaan: resultData.durasiPengerjaan,
-      alasan_submit: resultData.autoSubmitted ? "Waktu Habis (Otomatis)" : "Disubmit Peserta"
+      pelanggaran: `${resultData.violations || 0} kali`,
+      alasan_submit: resultData.submitReasonLabel || (resultData.autoSubmitted ? "Waktu Habis (Otomatis)" : "Disubmit Peserta")
     };
 
     try {

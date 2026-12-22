@@ -57,6 +57,8 @@
     localFileNotice: document.getElementById("local-file-notice"),
     customJsonInput: document.getElementById("custom-json-input"),
     loginForm: document.getElementById("login-form"),
+    btnLoginSubmit: document.getElementById("btn-login-submit"),
+    btnLoginSubmitLabel: document.getElementById("btn-login-submit-label"),
     inputName: document.getElementById("input-name"),
     inputEmail: document.getElementById("input-email"),
     inputToken: document.getElementById("input-token"),
@@ -68,6 +70,8 @@
     headerParticipantName: document.getElementById("header-participant-name"),
     headerParticipantEmail: document.getElementById("header-participant-email"),
     autosaveBadge: document.getElementById("autosave-badge"),
+    violationBadge: document.getElementById("violation-badge"),
+    violationBadgeText: document.getElementById("violation-badge-text"),
     timerBox: document.getElementById("timer-box"),
     timerDisplay: document.getElementById("timer-display"),
     progressBarFill: document.getElementById("progress-bar-fill"),
@@ -106,6 +110,12 @@
     btnCancelSubmit: document.getElementById("btn-cancel-submit"),
     btnConfirmSubmit: document.getElementById("btn-confirm-submit"),
 
+    // Anti-Cheat Warning Modal
+    cheatWarningModal: document.getElementById("cheat-warning-modal"),
+    cheatWarningReason: document.getElementById("cheat-warning-reason"),
+    cheatWarningCount: document.getElementById("cheat-warning-count"),
+    btnResumeFullscreen: document.getElementById("btn-resume-fullscreen"),
+
     // Result View
     resultBanner: document.getElementById("result-banner"),
     resultSubmitReason: document.getElementById("result-submit-reason"),
@@ -115,9 +125,15 @@
     resultEmail: document.getElementById("result-email"),
     resultTimestamp: document.getElementById("result-timestamp"),
     resultDuration: document.getElementById("result-duration"),
+    resultViolations: document.getElementById("result-violations"),
     resultCorrect: document.getElementById("result-correct"),
     resultWrong: document.getElementById("result-wrong"),
     resultUnanswered: document.getElementById("result-unanswered"),
+    sheetStatusBox: document.getElementById("sheet-status-box"),
+    sheetStatusIcon: document.getElementById("sheet-status-icon"),
+    sheetStatusTitle: document.getElementById("sheet-status-title"),
+    sheetStatusMessage: document.getElementById("sheet-status-message"),
+    btnRetrySheet: document.getElementById("btn-retry-sheet"),
     emailStatusBox: document.getElementById("email-status-box"),
     emailStatusIcon: document.getElementById("email-status-icon"),
     emailStatusTitle: document.getElementById("email-status-title"),
@@ -151,6 +167,30 @@
     localStorage.removeItem(KEYS.session);
     localStorage.removeItem(KEYS.progress);
     localStorage.removeItem(KEYS.result);
+    // Catatan: KEYS.completedNims sengaja TIDAK dihapus agar 1 NIM hanya bisa ujian 1 kali
+  }
+
+  function getCompletedNims() {
+    const key = KEYS.completedNims || "cbt_app_completed_nims_v1";
+    const list = readStorage(key);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function hasCompletedExam(nim) {
+    const clean = String(nim || "").replace(/\s+/g, "").trim();
+    if (!clean) return false;
+    return getCompletedNims().includes(clean);
+  }
+
+  function markNimCompleted(nim) {
+    const clean = String(nim || "").replace(/\s+/g, "").trim();
+    if (!clean) return;
+    const key = KEYS.completedNims || "cbt_app_completed_nims_v1";
+    const list = getCompletedNims();
+    if (!list.includes(clean)) {
+      list.push(clean);
+      writeStorage(key, list);
+    }
   }
 
   /* ===========================================================
@@ -298,16 +338,136 @@
     el.loginError.classList.add("hidden");
   }
 
-  function handleLoginSubmit(e) {
+  function isSheetsConfigured() {
+    return Boolean(
+      CFG.googleSheets &&
+      CFG.googleSheets.enabled &&
+      CFG.googleSheets.webAppUrl &&
+      /^https:\/\/script\.google\.com\//i.test(CFG.googleSheets.webAppUrl.trim())
+    );
+  }
+
+  async function checkNimOnSheets(nim) {
+    const url = `${CFG.googleSheets.webAppUrl.trim()}?action=check&nim=${encodeURIComponent(nim)}&_t=${Date.now()}`;
+    const res = await fetch(url, { method: "GET", cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  }
+
+  async function saveResultToSheets(result) {
+    const payload = {
+      action: "submit",
+      nim: result.emailPeserta,
+      nama: result.namaPeserta,
+      kelas: result.kelas || "-",
+      benar: result.benar,
+      salah: result.salah,
+      tidakDijawab: result.tidakDijawab,
+      totalSoal: result.totalSoal,
+      skorAkhir: result.skorAkhir,
+      statusKelulusan: result.statusKelulusan,
+      durasiPengerjaan: result.durasiPengerjaan,
+      violations: result.violations || 0,
+      submitReasonLabel: result.submitReasonLabel || (result.autoSubmitted ? "Waktu Habis (Otomatis)" : "Disubmit Peserta"),
+      autoSubmitted: result.autoSubmitted
+    };
+
+    const res = await fetch(CFG.googleSheets.webAppUrl.trim(), {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  }
+
+  async function dispatchSheetSave(result) {
+    if (!el.sheetStatusBox) return;
+    if (!isSheetsConfigured()) {
+      el.sheetStatusBox.classList.add("hidden");
+      return;
+    }
+
+    el.sheetStatusBox.className = "rounded-2xl border border-blue-200 bg-blue-50 p-4 flex items-start gap-3";
+    el.sheetStatusIcon.className = "shrink-0 mt-0.5 text-blue-600";
+    el.sheetStatusIcon.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>`;
+    el.sheetStatusTitle.className = "text-sm font-bold text-blue-900";
+    el.sheetStatusTitle.textContent = "Menyimpan nilai ke Google Sheets...";
+    el.sheetStatusMessage.className = "text-xs text-blue-800 mt-0.5 leading-relaxed";
+    el.sheetStatusMessage.textContent = "Sedang merekam hasil ujian Anda ke rekap nilai dosen.";
+    el.btnRetrySheet.classList.add("hidden");
+
+    try {
+      const data = await saveResultToSheets(result);
+      if (data && data.ok) {
+        const status = { ok: true, mode: "saved", message: "Nilai Anda berhasil direkam otomatis ke Google Sheets dan NIM telah dikunci." };
+        state.result.sheetStatus = status;
+        writeStorage(KEYS.result, state.result);
+        applySheetStatusUI(status);
+      } else if (data && data.duplicate) {
+        const status = { ok: true, mode: "saved", message: "NIM ini sudah tercatat sebelumnya di Google Sheets." };
+        state.result.sheetStatus = status;
+        writeStorage(KEYS.result, state.result);
+        applySheetStatusUI(status);
+      } else {
+        throw new Error((data && data.error) || "Respons server tidak valid.");
+      }
+    } catch (err) {
+      const status = { ok: false, mode: "error", message: `Gagal menyimpan ke Google Sheets: ${err.message}` };
+      state.result.sheetStatus = status;
+      writeStorage(KEYS.result, state.result);
+      applySheetStatusUI(status);
+    }
+  }
+
+  function applySheetStatusUI(status) {
+    if (!el.sheetStatusBox || !status) return;
+    if (status.mode === "saved") {
+      el.sheetStatusBox.className = "rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3";
+      el.sheetStatusIcon.className = "shrink-0 mt-0.5 text-emerald-600";
+      el.sheetStatusIcon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+      el.sheetStatusTitle.className = "text-sm font-bold text-emerald-900";
+      el.sheetStatusTitle.textContent = "Nilai Tersimpan di Google Sheets";
+      el.sheetStatusMessage.className = "text-xs text-emerald-800 mt-0.5 leading-relaxed";
+      el.sheetStatusMessage.textContent = status.message;
+      el.btnRetrySheet.classList.add("hidden");
+    } else {
+      el.sheetStatusBox.className = "rounded-2xl border border-red-200 bg-red-50 p-4 flex items-start gap-3";
+      el.sheetStatusIcon.className = "shrink-0 mt-0.5 text-red-600";
+      el.sheetStatusIcon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+      el.sheetStatusTitle.className = "text-sm font-bold text-red-900";
+      el.sheetStatusTitle.textContent = "Gagal Menyimpan ke Google Sheets";
+      el.sheetStatusMessage.className = "text-xs text-red-800 mt-0.5 leading-relaxed";
+      el.sheetStatusMessage.textContent = status.message;
+      el.btnRetrySheet.classList.remove("hidden");
+    }
+  }
+
+  function setLoginButtonLoading(loading) {
+    if (!el.btnLoginSubmit) return;
+    el.btnLoginSubmit.disabled = loading;
+    if (el.btnLoginSubmitLabel) {
+      el.btnLoginSubmitLabel.textContent = loading ? "Memeriksa status NIM..." : "Mulai Ujian";
+    }
+  }
+
+  async function handleLoginSubmit(e) {
     e.preventDefault();
     hideLoginError();
 
     const nim = el.inputEmail.value.replace(/\s+/g, "").trim();
     let nama = el.inputName.value.trim();
+    let kelas = "-";
     const token = el.inputToken ? el.inputToken.value.trim().toUpperCase() : "";
 
     if (!nim) {
       showLoginError("Mohon masukkan NIM Anda.");
+      el.inputEmail.focus();
+      return;
+    }
+
+    if (CFG.allowRetake === false && hasCompletedExam(nim)) {
+      showLoginError(`NIM ${nim} sudah menyelesaikan ujian sebelumnya dan tidak dapat mengulang kembali.`);
       el.inputEmail.focus();
       return;
     }
@@ -328,6 +488,7 @@
 
       // Gunakan penulisan nama resmi dari daftar hadir
       nama = matched.nama;
+      kelas = matched.kelas || "-";
       el.inputName.value = matched.nama;
     }
 
@@ -351,18 +512,40 @@
       }
     }
 
+    // Cek status NIM ke server Google Sheets (lintas HP/browser/Incognito)
+    if (CFG.allowRetake === false && isSheetsConfigured()) {
+      setLoginButtonLoading(true);
+      try {
+        const check = await checkNimOnSheets(nim);
+        if (check && check.ok && check.completed) {
+          markNimCompleted(nim);
+          setLoginButtonLoading(false);
+          showLoginError(`NIM ${nim} sudah menyelesaikan ujian sebelumnya (tercatat di server) dan tidak dapat mengulang kembali.`);
+          el.inputEmail.focus();
+          return;
+        }
+      } catch (err) {
+        setLoginButtonLoading(false);
+        showLoginError("Gagal memverifikasi status ujian ke server. Periksa koneksi internet Anda lalu coba lagi.");
+        return;
+      }
+      setLoginButtonLoading(false);
+    }
+
     const now = Date.now();
     const durationMs = CFG.durationMinutes * 60 * 1000;
 
     state.session = {
       nama,
       email: nim,
+      kelas,
       token: CFG.requireToken ? token : "TANPA-TOKEN",
       loginAt: now
     };
     state.progress = {
       currentIndex: 0,
       answers: {},
+      violations: 0,
       startTime: now,
       endTime: now + durationMs
     };
@@ -372,8 +555,97 @@
     writeStorage(KEYS.progress, state.progress);
     localStorage.removeItem(KEYS.result);
 
+    if (isAntiCheatEnabled() && CFG.antiCheat.requireFullscreen) {
+      enterFullscreen();
+    }
+
     startExamUI();
     showView("exam");
+  }
+
+  /* ===========================================================
+   *  MODE ANTI-CURANG (FULLSCREEN, DETEKSI TAB, BLOKIR COPY)
+   * =========================================================== */
+  let lastViolationTime = 0;
+
+  function isAntiCheatEnabled() {
+    return Boolean(CFG.antiCheat && CFG.antiCheat.enabled);
+  }
+
+  function isExamActive() {
+    return (
+      !el.viewExam.classList.contains("hidden") &&
+      state.session &&
+      state.progress &&
+      !state.result &&
+      !state.isSubmitting
+    );
+  }
+
+  function enterFullscreen() {
+    try {
+      const docEl = document.documentElement;
+      if (!document.fullscreenElement && docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function exitFullscreen() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function updateViolationBadge() {
+    if (!el.violationBadge || !state.progress) return;
+    if (!isAntiCheatEnabled()) {
+      el.violationBadge.classList.add("hidden");
+      el.violationBadge.classList.remove("flex");
+      return;
+    }
+    const count = Number(state.progress.violations || 0);
+    const max = Number(CFG.antiCheat.maxViolations || 3);
+    el.violationBadge.classList.remove("hidden");
+    el.violationBadge.classList.add("flex");
+    el.violationBadgeText.textContent = `${count}/${max}`;
+
+    if (count >= max - 1 && count > 0) {
+      el.violationBadge.className = "flex items-center gap-1.5 text-xs font-bold text-red-700 bg-red-50 border border-red-300 px-2.5 py-1.5 rounded-lg";
+    } else if (count > 0) {
+      el.violationBadge.className = "flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded-lg";
+    } else {
+      el.violationBadge.className = "flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg";
+    }
+  }
+
+  function recordViolation(reason) {
+    if (!isAntiCheatEnabled() || !isExamActive()) return;
+
+    // Cooldown 1.5 detik agar event visibilitychange + blur + fullscreenchange
+    // dari 1 aksi yang sama hanya dihitung 1 pelanggaran
+    const now = Date.now();
+    if (now - lastViolationTime < 1500) return;
+    lastViolationTime = now;
+
+    const max = Number(CFG.antiCheat.maxViolations || 3);
+    state.progress.violations = Number(state.progress.violations || 0) + 1;
+    writeStorage(KEYS.progress, state.progress);
+    updateViolationBadge();
+
+    if (state.progress.violations >= max) {
+      if (el.cheatWarningModal) el.cheatWarningModal.classList.add("hidden");
+      submitExam(true, `Batas pelanggaran tercapai (${state.progress.violations}/${max}) — ${reason}`);
+      return;
+    }
+
+    if (el.cheatWarningModal) {
+      el.cheatWarningReason.textContent = reason;
+      el.cheatWarningCount.textContent = `${state.progress.violations} / ${max}`;
+      el.cheatWarningModal.classList.remove("hidden");
+    }
   }
 
   /* ===========================================================
@@ -385,6 +657,7 @@
     renderCurrentQuestion();
     renderNavigationGrids();
     updateProgressSummary();
+    updateViolationBadge();
     startTimer();
   }
 
@@ -649,12 +922,14 @@
     return `${mins} menit ${secs} detik`;
   }
 
-  function submitExam(autoSubmitted = false) {
+  function submitExam(autoSubmitted = false, customReasonLabel = "") {
     if (state.isSubmitting) return;
     state.isSubmitting = true;
     stopTimer();
     closeConfirmModal();
     closeMobileDrawer();
+    if (el.cheatWarningModal) el.cheatWarningModal.classList.add("hidden");
+    exitFullscreen();
 
     let benar = 0;
     let salah = 0;
@@ -682,9 +957,15 @@
       timeStyle: "short"
     }).format(new Date(finishedAt));
 
+    const violations = Number((state.progress && state.progress.violations) || 0);
+    const submitReasonLabel = customReasonLabel
+      ? customReasonLabel
+      : (autoSubmitted ? "Waktu Habis (Otomatis)" : "Disubmit Peserta");
+
     state.result = {
       namaPeserta: state.session.nama,
       emailPeserta: state.session.email,
+      kelas: state.session.kelas || "-",
       token: state.session.token,
       benar,
       salah,
@@ -693,12 +974,16 @@
       skorAkhir,
       statusKelulusan,
       autoSubmitted,
+      violations,
+      submitReasonLabel,
       waktuSelesaiFormatted,
       durasiPengerjaan: formatDuration(elapsedMs),
-      emailStatus: null
+      emailStatus: null,
+      sheetStatus: null
     };
 
     writeStorage(KEYS.result, state.result);
+    markNimCompleted(state.session.email);
     localStorage.removeItem(KEYS.progress);
 
     renderResultView(state.result, true);
@@ -719,9 +1004,21 @@
     el.resultUnanswered.textContent = String(result.tidakDijawab);
     el.resultScore.textContent = String(result.skorAkhir);
 
-    el.resultSubmitReason.textContent = result.autoSubmitted
-      ? "Waktu ujian telah habis — jawaban Anda dikumpulkan secara otomatis."
-      : "Terima kasih telah menyelesaikan ujian dengan baik.";
+    el.resultSubmitReason.textContent = result.submitReasonLabel && result.autoSubmitted
+      ? result.submitReasonLabel
+      : (result.autoSubmitted
+        ? "Waktu ujian telah habis — jawaban Anda dikumpulkan secara otomatis."
+        : "Terima kasih telah menyelesaikan ujian dengan baik.");
+
+    if (el.resultViolations) {
+      const v = Number(result.violations || 0);
+      el.resultViolations.textContent = `${v} kali`;
+      if (v > 0) {
+        el.resultViolations.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-red-100 text-red-700";
+      } else {
+        el.resultViolations.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700";
+      }
+    }
 
     const isPass = result.skorAkhir >= CFG.passingScore;
     if (isPass) {
@@ -735,11 +1032,15 @@
     }
 
     if (triggerEmail) {
+      dispatchSheetSave(result);
       dispatchResultEmail(result);
-    } else if (result.emailStatus) {
-      applyEmailStatusUI(result.emailStatus);
     } else {
-      dispatchResultEmail(result);
+      if (isSheetsConfigured()) {
+        if (result.sheetStatus) applySheetStatusUI(result.sheetStatus);
+        else dispatchSheetSave(result);
+      }
+      if (result.emailStatus) applyEmailStatusUI(result.emailStatus);
+      else dispatchResultEmail(result);
     }
   }
 
@@ -886,6 +1187,11 @@
     el.btnLogoutDrawer.addEventListener("click", confirmLogout);
 
     // Result actions
+    if (el.btnRetrySheet) {
+      el.btnRetrySheet.addEventListener("click", () => {
+        if (state.result) dispatchSheetSave(state.result);
+      });
+    }
     el.btnRetryEmail.addEventListener("click", () => {
       if (state.result) dispatchResultEmail(state.result);
     });
@@ -904,9 +1210,62 @@
     // Proteksi jika user mengubah hash URL secara manual
     window.addEventListener("hashchange", enforceRouteGuard);
 
+    // Anti-Cheat: tombol kembali ke layar penuh setelah peringatan
+    if (el.btnResumeFullscreen) {
+      el.btnResumeFullscreen.addEventListener("click", () => {
+        if (el.cheatWarningModal) el.cheatWarningModal.classList.add("hidden");
+        if (isAntiCheatEnabled() && CFG.antiCheat.requireFullscreen) {
+          enterFullscreen();
+        }
+      });
+    }
+
+    // Anti-Cheat: deteksi pindah tab / minimize / keluar aplikasi
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && isExamActive()) {
+        recordViolation("Anda terdeteksi pindah tab atau meninggalkan halaman ujian.");
+      }
+    });
+
+    // Anti-Cheat: deteksi pindah jendela / split screen
+    window.addEventListener("blur", () => {
+      if (isExamActive()) {
+        recordViolation("Anda terdeteksi membuka jendela atau aplikasi lain di luar ujian.");
+      }
+    });
+
+    // Anti-Cheat: deteksi keluar dari mode layar penuh
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement && isExamActive() && CFG.antiCheat.requireFullscreen) {
+        recordViolation("Anda terdeteksi keluar dari mode layar penuh (Fullscreen).");
+      }
+    });
+
+    // Anti-Cheat: blokir klik kanan & copy-paste selama ujian berlangsung
+    ["contextmenu", "copy", "cut", "paste"].forEach((evt) => {
+      document.addEventListener(evt, (e) => {
+        if (isAntiCheatEnabled() && CFG.antiCheat.blockCopyPaste && isExamActive()) {
+          e.preventDefault();
+        }
+      });
+    });
+
     // Pintasan keyboard saat mengerjakan ujian
     document.addEventListener("keydown", (e) => {
       if (el.viewExam.classList.contains("hidden")) return;
+
+      // Blokir shortcut salin/inspect saat mode anti-curang aktif
+      if (isAntiCheatEnabled() && CFG.antiCheat.blockCopyPaste && isExamActive()) {
+        const lowerKey = e.key.toLowerCase();
+        if (
+          e.key === "F12" ||
+          ((e.ctrlKey || e.metaKey) && ["c", "x", "v", "u", "s", "p", "a"].includes(lowerKey)) ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(lowerKey))
+        ) {
+          e.preventDefault();
+          return;
+        }
+      }
       if (!el.confirmModal.classList.contains("hidden")) {
         if (e.key === "Escape") closeConfirmModal();
         return;

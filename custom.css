@@ -61,6 +61,15 @@ body {
   color: #ffffff;
 }
 
+/* Anti-Cheat: disable text selection during exam */
+.anti-copy {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* Hide elements cleanly when printing results */
 @media print {
   .no-print {

@@ -37,6 +37,30 @@ window.CBT_CONFIG = {
   // Wajibkan peserta terdaftar di data/peserta.json?
   requireRegisteredParticipant: true,
 
+  // Izinkan peserta mengulang ujian?
+  // false = 1 NIM hanya bisa mengerjakan 1 kali (terkunci setelah submit)
+  allowRetake: false,
+
+  // Database Google Sheets (via Google Apps Script Web App)
+  googleSheets: {
+    enabled: true, // Ubah menjadi true setelah Web App URL ditempel di bawah
+    webAppUrl: "https://script.google.com/macros/s/AKfycby9qF1MZyWwujeQekMmWjK72rPhlMogKuSfPq_16OAfDkwDEax72jcO-NUDpRyCN_3C/exec"
+  },
+
+  /**
+   * MODE ANTI-CURANG (Anti-Cheat)
+   * ---------------------------------------------------------
+   * - requireFullscreen : otomatis masuk layar penuh saat ujian dimulai
+   * - maxViolations     : batas maksimal keluar tab/layar penuh sebelum auto-submit
+   * - blockCopyPaste    : blokir klik kanan, blok teks, copy-paste & Ctrl+C/U/S
+   */
+  antiCheat: {
+    enabled: true,
+    requireFullscreen: true,
+    maxViolations: 3,
+    blockCopyPaste: true
+  },
+
   // Pengiriman Hasil Otomatis ke Email Anda
   resultRecipientEmail: "thayban@ung.ac.id",
 
@@ -65,6 +89,7 @@ window.CBT_CONFIG = {
   storageKeys: {
     session: "cbt_app_session_v1",
     progress: "cbt_app_progress_v1",
-    result: "cbt_app_result_v1"
+    result: "cbt_app_result_v1",
+    completedNims: "cbt_app_completed_nims_v1"
   }
 };

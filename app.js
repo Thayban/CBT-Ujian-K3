@@ -158,7 +158,7 @@
    * =========================================================== */
   async function loadQuestions() {
     try {
-      const response = await fetch("./data/soal.json", { cache: "no-store" });
+      const response = await fetch("./soal.json", { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
@@ -187,7 +187,7 @@
 
   async function loadParticipants() {
     try {
-      const response = await fetch("./data/peserta.json", { cache: "no-store" });
+      const response = await fetch("./peserta.json", { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (!data || !Array.isArray(data.participants) || data.participants.length === 0) {

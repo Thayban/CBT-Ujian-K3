@@ -1,4 +1,4 @@
-﻿// Auto-generated dari data/peserta.json untuk dukungan buka langsung via file://
+// Auto-generated dari data/peserta.json untuk dukungan buka langsung via file://
 window.CBT_FALLBACK_PESERTA = {
   "institusi": "Universitas Negeri Gorontalo",
   "fakultas": "Fakultas Matematika dan Ilmu Pengetahuan Alam",

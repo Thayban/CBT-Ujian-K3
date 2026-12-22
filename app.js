@@ -252,7 +252,7 @@
       el.viewResult.classList.remove("hidden");
       if (location.hash !== "#hasil") history.replaceState(null, "", "#hasil");
     }
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo(0, 0);
   }
 
   /**

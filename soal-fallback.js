@@ -1,4 +1,4 @@
-﻿// Auto-generated dari data/soal.json untuk dukungan buka langsung via file://
+// Auto-generated dari data/soal.json untuk dukungan buka langsung via file://
 window.CBT_FALLBACK_SOAL = {
   "title": "Soal HOTS Studi Kasus SMK3 (Nomor 1–40)",
   "subtitle": "Evaluasi Kompetensi Sistem Manajemen K3 • Acuan: PP No. 50 Tahun 2012 dan ISO 45001:2018",

@@ -13,8 +13,8 @@
 window.CBT_CONFIG = {
   // Informasi Ujian
   examTitle: "Evaluasi Kompetensi SMK3",
-  examSubtitle: "DAH601512 - Keselamatan dan Kesehatan Kerja (K3) • Kelas 1/2/A & 1/2/B",
-  institutionName: "Universitas Negeri Gorontalo • Biologi",
+  examSubtitle: "DAJ601412 - Pengantar Keselamatan Kerja Laboratorium • Kelas 1/2/A & 1/2/B",
+  institutionName: "Universitas Negeri Gorontalo • Kimia",
   passingScore: 70, // Nilai KKM untuk label Lulus / Perlu Perbaikan
 
   // Durasi Ujian (dalam menit) — default 60 menit untuk 40 soal studi kasus
@@ -44,7 +44,7 @@ window.CBT_CONFIG = {
   // Database Google Sheets (via Google Apps Script Web App)
   googleSheets: {
     enabled: true, // Ubah menjadi true setelah Web App URL ditempel di bawah
-    webAppUrl: "https://script.google.com/macros/s/AKfycby9qF1MZyWwujeQekMmWjK72rPhlMogKuSfPq_16OAfDkwDEax72jcO-NUDpRyCN_3C/exec"
+    webAppUrl: "https://script.google.com/macros/s/AKfycbxw8uf4Q0yWYhIXX7XrIEdLoB9UT9kiD6If8vOVxqccELtciD-FZfYvcPwQAv2kf5nP/exec"
   },
 
   /**
